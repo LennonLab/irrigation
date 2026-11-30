@@ -1,0 +1,520 @@
+---
+title: "Relationships between crop productivity and drought intensity"
+author: "Jipeng Luo"
+date: "2026-11-20"
+output: pdf_document
+---
+
+## Relationships between crop productivity and drought intensity
+
+# Load packages
+
+```{r}
+library(ggplot2)
+library(readxl)
+library(Rmisc)
+library(dplyr)
+library(carData)
+library(car)
+library(lmerTest)
+library(lme4)
+```
+
+
+# 1. Examine the responses of plant productivity to drought intensity across years
+
+```{r}
+# Import data set
+tg01 <- read_xlsx("./Data/2013-2022_NDVI.xlsx")
+tg <- tg01
+
+# Data summary
+drought_summary <- summarySE(data = tg, measurevar = "Drought.intensity", groupvars = c("Year"))
+
+source("summarySE.R")
+# 'summaryS' provides the standard deviation, standard error of the mean, and a (default 95%) confidence interval
+tgc <- summarySE(tg, measurevar= "NDVI", groupvars= c("Year", "Irrigation"))
+tgc
+
+# 1. Merge NDVI and Drought intensity
+tgc2 <- merge(tgc, drought_summary[, c("Year", "Drought.intensity")], by = "Year", all.x = TRUE)
+
+# 2. Extract the annual drought intensity separately
+# Avoid duplicating drought data plots for two “Irrigation” treatments in the same year
+drought_plot <- tgc2 %>%
+  dplyr::select(Year, Drought.intensity) %>%
+  distinct() %>%
+  arrange(Year)
+
+# Confirm that there is only one drought value per year
+stopifnot(!anyDuplicated(drought_plot$Year))
+
+# 3. The raw range of Drought intensity
+min_d <- min(drought_plot$Drought.intensity, na.rm = TRUE)
+max_d <- max(drought_plot$Drought.intensity, na.rm = TRUE)
+
+# 4. Adjust the NDVI Y-axis range
+min_y <- 0.63
+max_y <- 0.76
+
+# 5. Recalculate the linear transformation coefficients for the right axis
+a <- (max_y - min_y) / (max_d - min_d)
+b <- min_y - min_d * a
+
+# 6. Performing a scale transformation for drought intensity
+drought_plot <- drought_plot %>% mutate(D_scaled = Drought.intensity * a + b)
+
+# 7. color
+color <- c("irrigated" = "#4169B2", "non-irrigated" = "#BB2BA0")
+pd <- position_dodge(width = 0.1)
+range(tgc2$NDVI)
+range(tgc2$Drought.intensity)
+
+# 8. Plot
+p1 <- ggplot(tgc2, aes(x = Year)) +
+  # error bars
+  geom_errorbar(aes(ymin = NDVI - se, ymax = NDVI + se, colour = Irrigation),
+                width = 0.2, position = pd, linewidth = 0.8, alpha = 0.8) +
+  # NDVI
+  geom_line(aes(y = NDVI, colour = Irrigation), position = pd, linewidth = 0.8, alpha = 0.8) +
+  # NDVI-line
+  geom_point(aes(y = NDVI, colour = Irrigation), position = pd, size = 4, alpha = 0.8) +
+  # Drought intensity
+  geom_line(data = drought_plot, aes(x = Year, y = D_scaled), inherit.aes = FALSE, colour = "grey30",
+            linewidth = 1, linetype = "dashed") +
+  # Drought intensity-point
+  geom_point(data = drought_plot, aes(x = Year, y = D_scaled), 
+             inherit.aes = FALSE, colour = "grey30", size = 4) +
+  scale_color_manual(values = color) +
+  scale_x_continuous(limits = c(2012.9, 2022.1), breaks = 2013:2022) +
+  # NDVI + Drought intensity
+  scale_y_continuous(name = "NDVI",  breaks = seq(0.64, 0.76, by = 0.02),
+                     sec.axis = sec_axis(~ (. - b) / a, name = "Drought intensity")  ) +
+  coord_cartesian(ylim = c(0.63, 0.76)) +
+  theme_bw() +
+  theme(panel.grid = element_blank(),
+        axis.text.x = element_text(size = 17, colour = "black"),
+        axis.text.y = element_text(size = 17, colour = "black"),
+        axis.title = element_text(size = 17, colour = "black"),
+        legend.title = element_blank(),
+        legend.text = element_text(size = 14)  )
+
+p1
+ggsave("./Output/NDVI ~ Drought relationshps_2013-2022.pdf", p1, width = 8.7, height = 5.5)
+
+
+# Yield across years
+range(tg$NDVI)
+p3 <- ggplot(data = tg, aes(x = Irrigation, y = NDVI, fill = Irrigation)) +
+  geom_violin(linewidth = 0.5, size = 0.2, alpha = 0.7) + 
+  geom_jitter(data= tg, aes(x = Irrigation, y = NDVI),
+              color= "black", size = 1.0, height = 0.02, width = 0.1, alpha = 0.3, shape = 21) + 
+  geom_boxplot(alpha = 0.6, width = 0.17, fill = "white") +
+  scale_fill_manual(values = c("#4169B2",  "#BB2BA0")) +
+  labs(y = "NDVI", x = "") + 
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(size = 17, colour = "black"),
+    axis.text.y = element_text(size = 17, colour = "black"),
+    axis.title.x = element_text(size = 17),
+    axis.title.y = element_text(size = 17),
+    legend.position = "NA",
+    panel.grid = element_blank()) +
+  scale_y_continuous(limits = c(0.374, 0.84), breaks = seq(0.374, 0.84, 0.10)) +
+  annotate("text", x = 1.5, y = 0.825, label = "P < 0.001", size = 5)
+
+p3
+ggsave("./Output/NDVI across years.pdf", p3, width = 3.1, height = 3.6)
+
+# Statistic analysis of irrigation on stability using Linear Mixed Model analysis
+anova(lmer(NDVI ~ Irrigation + (1|State), data = tg))
+
+```
+
+
+# Changes in plant yield with drought across ten years in irrigated and non-irrigated fields
+
+```{r}
+# 3. Analyse the interannual stability of yield
+tg01 <- read_xlsx("./Data/2013-2022_NDVI.xlsx")
+tg <- tg01[,-1]
+
+color <- c("irrigated"="#4169B2", "non-irrigated"="#BB2BA0")
+range(tg$Drought.intensity)
+
+# Normalization; Method 1, z-score
+tg$NDVI_z <- scale(tg$NDVI)
+
+# Method 2, standardized NDVI based on maximum value; Calculate coefficient of variation
+tg <- tg %>% 
+      group_by(FarmID) %>%  # CV for each farm across years
+      mutate(NDVI_rel = NDVI / max(NDVI, na.rm = T)) %>%  # coefficient of variation for a farm across years
+      ungroup()
+
+
+# Calculate CV and stability of yield
+cv_data <- tg %>%
+  group_by(Year, Irrigation) %>%   # CV for each year across farms
+  summarise(
+    CV = sd(NDVI, na.rm = TRUE) / mean(NDVI, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+cv_farm <- tg %>%
+  group_by(FarmID, Irrigation, State) %>%   # CV for a farm across years, inter-annual yield stability
+  summarise(
+    CV = sd(NDVI, na.rm = TRUE) / mean(NDVI, na.rm = TRUE),
+    stability = mean(NDVI, na.rm = TRUE) / sd(NDVI, na.rm = TRUE),
+    mean_NDVI = mean(NDVI, na.rm = TRUE),
+    sd_NDVI = sd(NDVI, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+cv_farm$farm <- rownames(cv_farm)
+
+
+# Plotting yield against drought intensity on irrigated and non-irrigated farms
+range(tg$NDVI)
+p2 <- ggplot(tg, aes(x = Drought.intensity, y= NDVI)) +
+  geom_point(aes(color= Irrigation), stat = "identity", size = 2.5, alpha= 0.6, shape= 21, stroke= 0.7) +
+  geom_smooth(data = subset(tg, Irrigation == "irrigated"),
+    aes(color= Irrigation), method= lm, formula= y ~ poly(x, 1), se= T, size= 1.3) +
+  geom_smooth(data = subset(tg, Irrigation == "non-irrigated"),
+              aes(color= Irrigation), method= lm, formula= y ~ poly(x, 2), se= T, size= 1.3) + 
+  theme_bw() +
+  labs(x = "Drought intensity", y = "Plant yield") +
+  scale_color_manual(values = c("irrigated"="#4169B2", "non-irrigated"="#BB2BA0")) +
+  theme(
+    panel.grid.minor = element_blank(),
+    axis.text.x = element_text(size = 18, colour = "black"), 
+    axis.text.y = element_text(size = 18, colour = "black"), 
+    axis.title.x = element_text(size = 18),
+    axis.title.y = element_text(size = 18),
+    legend.text = element_text(size = 17)
+  ) +
+  scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_y_continuous(limits = c(0.52, 0.96), breaks = seq(0.52, 0.96, 0.1))
+
+p2
+ggsave("./Output/Across year productivity ~ Drought intensity.pdf", p2, width = 7.8, height = 5.5)
+
+
+# Statistical analysis of irrigation, drought, and their interaction on productivity
+fit <- aov(NDVI ~ Drought.intensity*Irrigation, data = tg)
+summary(fit)
+
+
+# Annual yield
+range(cv_farm$mean_NDVI)
+p3 <- ggplot(data = cv_farm, aes(x = Irrigation, y = mean_NDVI, fill = Irrigation)) +
+  geom_violin(linewidth = 0.5, size = 0.2, alpha = 0.7) + 
+  geom_boxplot(alpha = 1, width = 0.17, fill = "white") +
+  geom_jitter(data= cv_farm, aes(x = Irrigation, y = mean_NDVI),
+              color= "black", size = 2, height = 0.02, width = 0.1, alpha = 0.4, shape = 21) + 
+  scale_fill_manual(values = c("#4169B2",  "#BB2BA0")) +
+  labs(y = "mean annual NDVI", x = "") + 
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(size = 17, colour = "black"),
+    axis.text.y = element_text(size = 17, colour = "black"),
+    axis.title.x = element_text(size = 17),
+    axis.title.y = element_text(size = 17),
+    legend.position = "NA",
+    panel.grid = element_blank()) +
+  scale_y_continuous(limits = c(0.65, 0.83), breaks = seq(0.65, 0.83, 0.04)) +
+  annotate("text", x = 1.5, y = 0.825, label = "P = 0.008", size = 6)
+
+p3
+ggsave("./Output/mean annual NDVI.pdf", p3, width = 3.0, height = 3.6)
+
+# Statistic analysis of irrigation on stability using Linear Mixed Model analysis
+anova(lmer(mean_NDVI ~ Irrigation + (1|State), data = cv_farm))
+
+
+# Plot inter-annual stability of yield
+range(cv_farm$stability)
+p4 <- ggplot(data = cv_farm, aes(x = Irrigation, y = stability, fill = Irrigation)) +
+  geom_violin(linewidth = 0.5, size = 0.2, alpha = 0.7) + 
+  geom_boxplot(alpha = 1, width = 0.17, fill = "white") +
+  geom_jitter(data= cv_farm, aes(x = Irrigation, y = stability),
+              color= "black", size = 2, height = 0.02, width = 0.1, alpha = 0.4, shape = 21) + 
+  scale_fill_manual(values = c("#4169B2",  "#BB2BA0")) +
+  labs(y = "Stability (1/CV)", x = "") + 
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(size = 17, colour = "black"),
+    axis.text.y = element_text(size = 17, colour = "black"),
+    axis.title.x = element_text(size = 17),
+    axis.title.y = element_text(size = 17),
+    legend.position = "NA",
+    panel.grid = element_blank()) +
+  scale_y_continuous(limits = c(8,30), breaks = seq(8,30,5)) +
+  annotate("text", x = 1.5, y = 29.8, label = "P = 0.023", size = 6)
+
+p4
+ggsave("./Output/Inter-annual stability of yield.pdf", p4, width = 3.0, height = 3.6)
+
+# Statistic analysis of irrigation on stability using Linear Mixed Model analysis
+anova(lmer(stability ~ Irrigation + (1|State), data = cv_farm))
+
+```
+
+
+# Investigate the NDVI - Drought intensity relationships in irrigated and non-irrigated fields
+
+```{r}
+# Values from irrigated fields
+tg.irr <- tg %>% filter(Irrigation == "irrigated")
+# Values from non-irrigated fields
+tg.nonirr <- tg %>% filter(Irrigation == "non-irrigated")
+
+
+# First-order linear regression
+fit01 <- lm(NDVI ~ Drought.intensity , data = tg.irr)
+summary(fit01)  # R2 = 0.00, p = 0.521
+
+# Second-order linear regression
+fit02 <- lm(NDVI ~ Drought.intensity + I(Drought.intensity^2), data = tg.irr)
+summary(fit02)  # R2 = 0.018, p = 0.521; Add the quadratic term does not envident improve model performance
+
+
+fit03 <- lm(NDVI ~ Drought.intensity, data = tg.nonirr)
+summary(fit03)  # R2= 0.014, p = 0.004
+
+fit04 <- lm(NDVI ~ Drought.intensity + I(Drought.intensity^2), data = tg.nonirr)
+summary(fit04)  # I(Drought.intensity^2), t = -3.25, p = 0.001
+# The quadratic term was significant in non-irrigated fields, indicating a nonlinear NDVI–drought relationship. 
+# The negative coefficient reflects an accelerating decline in NDVI as drought intensified.
+```
+
+
+# Estimate threshold：segmented regression
+
+```{r}
+library(segmented)
+
+# OLS -- ordinary linear regression
+m0 <- lm(NDVI ~ Drought.intensity, data = tg)
+# Set up an initial dummy threshold, such as 0.55
+seg_fit <- segmented(m0, seg.Z = ~ Drought.intensity, psi = 0.55)
+summary(seg_fit)
+
+# extract estimated threshold
+thr <- seg_fit$psi[2]
+thr
+
+# Fit a linear relationship on either side of the threshold
+tg <- tg %>%
+  mutate(
+    phase = ifelse(Drought.intensity <= thr, "before_threshold", "after_threshold")
+  )
+
+fit_left  <- lm(NDVI ~ Drought.intensity, data = subset(tg, Drought.intensity <= thr))
+fit_right <- lm(NDVI ~ Drought.intensity, data = subset(tg, Drought.intensity >  thr))
+
+summary(fit_left)  
+summary(fit_right)
+
+
+# Step 1：Generate a forecast line
+# Forecast on the left
+x_left <- seq(min(tg$Drought.intensity), thr, length.out = 100)
+pred_left <- predict(fit_left, newdata = data.frame(Drought.intensity = x_left))
+
+df_left <- data.frame(Drought.intensity = x_left,  NDVI = pred_left)
+
+# Forecast on the right
+x_right <- seq(thr, max(tg$Drought.intensity), length.out = 100)
+pred_right <- predict(fit_right, newdata = data.frame(Drought.intensity = x_right))
+
+df_right <- data.frame(Drought.intensity = x_right,  NDVI = pred_right)
+
+
+# Step 2: plotting
+p5 <- ggplot(tg, aes(x = Drought.intensity, y = NDVI)) +
+  geom_point(aes(color= Irrigation), alpha = 0.5, size = 2.5, shape = 21) +
+  scale_color_manual(values = c("irrigated" = "#4169B2", "non-irrigated" = "#BB2BA0"))
+p5
+
+p6 <- p5 +
+  # GAM
+  geom_smooth(method = "gam", formula = y ~ s(x, k = 4), se = FALSE,
+             color = "black", linetype = "dashed", linewidth = 1.2) +
+  # left line
+  geom_line(data = df_left, color = "#2C5AA0", linewidth = 1.3) +
+  # right line
+  geom_line(data = df_right, color = "#2C5AA0", linewidth = 1.3) +
+  # threshold line
+  geom_vline(xintercept = thr, linetype = "dashed") +
+  annotate("text", x = thr, y = min(tg$NDVI, na.rm = TRUE), 
+           label = round(thr, 2), color = "red", vjust = -1) +
+  theme_bw() +
+  theme(#panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+    axis.text.x = element_text(size = 18, colour = "black"), 
+    axis.text.y = element_text(size = 18, colour = "black"), 
+    axis.title.x = element_text(size = 18),
+    axis.title.y = element_text(size = 18),
+  )
+
+p6
+ggsave("./Output/Drought intensity ~ Yield__poly(x, 2)_All__threshold.pdf", p6, width = 7.0, height = 5.3)
+```
+
+
+
+# Productivity and drought intensity relationships in irrigated and non-irrigated fields
+
+```{r}
+# Step 2：Generate a forecast line on irrigated and non-irrigated farms
+library(dplyr)
+library(ggplot2)
+library(segmented)
+library(mgcv)
+
+fit_threshold_by_group <- function(dat, psi_init = 0.51) {
+  # Ordinary Linear Model
+  m0 <- lm(NDVI ~ Drought.intensity, data = dat)
+  # segmented threshold model
+  seg_fit <- segmented(m0, seg.Z = ~ Drought.intensity, psi = psi_init)
+  # extract threshold
+  thr <- seg_fit$psi[2]
+  # Left-Right Linear Model
+  fit_left  <- lm(NDVI ~ Drought.intensity, data = subset(dat, Drought.intensity <= thr))
+  fit_right <- lm(NDVI ~ Drought.intensity, data = subset(dat, Drought.intensity >  thr))
+  # predicted
+  x_left <- seq(min(dat$Drought.intensity, na.rm = TRUE), thr, length.out = 100)
+  pred_left <- predict(fit_left, newdata = data.frame(Drought.intensity = x_left))
+  
+  df_left <- data.frame(
+    Drought.intensity = x_left,
+    NDVI = pred_left
+  )
+  
+  x_right <- seq(thr, max(dat$Drought.intensity, na.rm = TRUE), length.out = 100)
+  pred_right <- predict(fit_right, newdata = data.frame(Drought.intensity = x_right))
+  
+  df_right <- data.frame(Drought.intensity = x_right, NDVI = pred_right )
+  
+  list(
+    seg_fit = seg_fit,
+    thr = thr,
+    fit_left = fit_left,
+    fit_right = fit_right,
+    df_left = df_left,
+    df_right = df_right
+  )
+}
+
+
+# Fit the models for “irrigated” and “non-irrigated” separately
+tg_irrig <- subset(tg, Irrigation == "irrigated")
+tg_non   <- subset(tg, Irrigation == "non-irrigated")
+
+res_irrig <- fit_threshold_by_group(tg_irrig, psi_init = 0.70)
+res_non   <- fit_threshold_by_group(tg_non, psi_init = 0.71)
+
+res_irrig$thr # 0.724
+res_non$thr  # 0.707
+
+# Irrigated farms
+summary(res_irrig$fit_left)   # R2=0.010, P=0.155
+summary(res_irrig$fit_right)   # R2=0.035, P=0.059
+
+# Non-irrigated farms
+summary(res_non$fit_left)  # R2=0.00, P=0.293
+summary(res_non$fit_right)  # R2=0.042, P=0.0015
+
+
+# Compile the statistical results table
+result_table <- data.frame(
+  Irrigation = c("irrigated", "non-irrigated"),
+  threshold = c(res_irrig$thr, res_non$thr),
+  slope_left = c(coef(res_irrig$fit_left)[2], coef(res_non$fit_left)[2]),
+  slope_right = c(coef(res_irrig$fit_right)[2], coef(res_non$fit_right)[2]),
+  p_left = c(summary(res_irrig$fit_left)$coefficients[2,4],
+             summary(res_non$fit_left)$coefficients[2,4]),
+  p_right = c(summary(res_irrig$fit_right)$coefficients[2,4],
+              summary(res_non$fit_right)$coefficients[2,4]),
+  r2_left = c(summary(res_irrig$fit_left)$r.squared,
+              summary(res_non$fit_left)$r.squared),
+  r2_right = c(summary(res_irrig$fit_right)$r.squared,
+               summary(res_non$fit_right)$r.squared)
+)
+
+result_table
+
+
+# Create a split chart to display the two groups separately
+df_left_all <- bind_rows(
+  mutate(res_irrig$df_left, Irrigation = "irrigated"),
+  mutate(res_non$df_left,   Irrigation = "non-irrigated"))
+
+df_right_all <- bind_rows(
+  mutate(res_irrig$df_right, Irrigation = "irrigated"),
+  mutate(res_non$df_right,   Irrigation = "non-irrigated"))
+
+thr_df <- data.frame(Irrigation = c("irrigated", "non-irrigated"), 
+                     thr = c(res_irrig$thr, res_non$thr))
+
+range(tg$NDVI)
+# Ploting the segremented regression results
+p_overlay <- ggplot(tg, aes(x = Drought.intensity, y = NDVI, color = Irrigation)) +
+  geom_point(alpha = 0.5, size = 2.8, shape = 21) +
+  # Irrigated: First-order linear regression + 95% CI
+geom_smooth(
+    data = dplyr::filter(tg, Irrigation == "irrigated"),
+    method = "lm",
+    formula = y ~ x,
+    se = TRUE,
+    level = 0.95,
+    linewidth = 1.3,
+    linetype = "dashed"
+  ) +
+  
+  # Non-irrigated: Second-order polynomial regression + 95% CI (dashed line)
+geom_smooth(
+    data = dplyr::filter(tg, Irrigation == "non-irrigated"),
+    method = "lm",
+    formula = y ~ poly(x, 2),
+    se = TRUE,
+    level = 0.95,
+    linetype = "dashed",
+    linewidth = 1.1,
+    alpha = 0.25
+  ) +
+  
+# Non-irrigated: Segmented regression to the left of the threshold + 95% CI (solid line)
+geom_smooth(
+    data = dplyr::filter(tg, Irrigation == "non-irrigated", Drought.intensity <= res_non$thr),
+    method = "lm",
+    formula = y ~ x,
+    se = TRUE,
+    level = 0.95,
+    linewidth = 1.3,
+    alpha = 0.25) +
+  
+# Non-irrigated: Segmented regression to the right of the threshold + 95% CI (solid line)
+geom_smooth(data = dplyr::filter(tg, Irrigation == "non-irrigated", Drought.intensity > res_non$thr),
+    method = "lm",
+    formula = y ~ x,
+    se = TRUE,
+    level = 0.95,
+    linewidth = 1.3,
+    alpha = 0.25) +
+  
+geom_vline(xintercept = res_non$thr, color = "#BB2BA0", linetype = "dashed", linewidth = 0.8) +
+  scale_color_manual(values = c("irrigated" = "#4169B2", "non-irrigated" = "#BB2BA0")) +
+  theme_bw() +
+  theme(
+    panel.grid = element_blank(),
+    axis.text = element_text(size = 16, colour = "black"),
+    axis.title = element_text(size = 18)) +
+  labs(x = "Drought intensity", y = "Productivity (NDVI)") + ylim(0.45, 0.823)
+
+
+p_overlay
+ggsave("./Output/Drought intensity ~ Yield__threshold.pdf", p_overlay, width = 7.5, height = 5.5)
+```
+
+
+

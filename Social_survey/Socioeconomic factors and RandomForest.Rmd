@@ -1,0 +1,219 @@
+---
+title: "Socioeconomic factors and RandomForest"
+author: "Jipeng Luo"
+date: "2026-11-30"
+output: pdf_document
+---
+
+
+## Quantify the socioeconomic factors on irrigation decisions
+
+# Load packages
+
+```{r}
+library(car)
+library(pscl)
+library(rfPermute)
+library(randomForest)
+library(iml)
+library(pdp)
+library(ggplot2)
+```
+
+
+# Fitting a Logistic Regression Model to quantify the influence of socioeconomic factors on farmers' decision to irrigate
+
+```{r}
+data <- read.csv("./Data/Social_survey_data.csv", header = T, row.names = 1, stringsAsFactors = F)
+colnames(data)
+
+# as factor
+data$Irrigation <- as.factor(data$Irrigation)  # whether irrigated or not
+
+# 1). Main effects and interactions
+model <- glm(Irrigation ~ Irrigation.history + drought.toler.variety.used + healthy.soil.increa.yields +
+      healthy.soil.increa.drought.resillience + concern.drought.impact + warming.on.yield + 
+      Education + Year.became.decision.maker + Gross.value.of.farm.products + 
+      Irrigation.history:drought.toler.variety.used + Irrigation.history:healthy.soil.increa.yields + 
+      Irrigation.history:healthy.soil.increa.drought.resillience + Irrigation.history:concern.drought.impact + 
+      Irrigation.history:warming.on.yield + Irrigation.history:Education + Irrigation.history:Year.became.decision.maker +  
+      Irrigation.history:Gross.value.of.farm.products + 
+      concern.drought.impact:drought.toler.variety.used +
+      concern.drought.impact:healthy.soil.increa.yields + 
+      concern.drought.impact:healthy.soil.increa.drought.resillience +  
+      concern.drought.impact:Year.became.decision.maker + 
+      concern.drought.impact:Gross.value.of.farm.products + 
+      Gross.value.of.farm.products:drought.toler.variety.used + 
+      Gross.value.of.farm.products:healthy.soil.increa.yields + 
+      Gross.value.of.farm.products:healthy.soil.increa.drought.resillience +
+      Gross.value.of.farm.products:Year.became.decision.maker, 
+      data = data, family = binomial(link = "logit"))
+      
+summary(model)
+
+# Evaluating Model Fit
+library(car)
+Anova(model, type = "II")
+
+
+#  fitting null model for pseudo-r2, which represent 'Goodness of fit'.
+library(pscl)
+model <- glm(Irrigation ~ Irrigation.history + drought.toler.variety.used + healthy.soil.increa.yields +
+               healthy.soil.increa.drought.resillience + concern.drought.impact + warming.on.yield + 
+               Education + Year.became.decision.maker + Gross.value.of.farm.products + 
+               Irrigation.history:drought.toler.variety.used + Irrigation.history:healthy.soil.increa.yields + 
+               Irrigation.history:healthy.soil.increa.drought.resillience + Irrigation.history:concern.drought.impact + 
+               Irrigation.history:warming.on.yield + Irrigation.history:Education + Irrigation.history:Year.became.decision.maker +  
+               Irrigation.history:Gross.value.of.farm.products + 
+               concern.drought.impact:drought.toler.variety.used +
+               concern.drought.impact:healthy.soil.increa.yields + 
+               concern.drought.impact:healthy.soil.increa.drought.resillience +  
+               concern.drought.impact:Year.became.decision.maker + 
+               concern.drought.impact:Gross.value.of.farm.products + 
+               Gross.value.of.farm.products:drought.toler.variety.used + 
+               Gross.value.of.farm.products:healthy.soil.increa.yields + 
+               Gross.value.of.farm.products:healthy.soil.increa.drought.resillience +
+               Gross.value.of.farm.products:Year.became.decision.maker, 
+               data = data, family = binomial)
+pR2(model)
+
+
+# 2) Validate the results with independent chi-square test
+# Independent Chi-square test was used to confirm the results of GLM model
+chisq.test(table(data$Irrigation, data$Irrigation.history))   # X-squared = 44.464, df = 1, p-value = 2.591e-11***
+chisq.test(table(data$Irrigation, data$healthy.soil.increa.yields))   # X-squared = 2.6997, df = 2, p-value = 0.2593
+chisq.test(table(data$Irrigation, data$healthy.soil.increa.drought.resillience))   # X-squared = 1.4309, df = 4, p-value = 0.8388
+chisq.test(table(data$Irrigation, data$drought.toler.variety.used))   # X-squared = 4.5262, df = 4, p-value = 0.3394
+chisq.test(table(data$Irrigation, data$concern.drought.impact))   # X-squared = 23.244, df = 4, p-value = 0.0001132
+chisq.test(table(data$Irrigation, data$warming.on.yield))   # X-squared = 0.97466, df = 4, p-value = 0.9136
+chisq.test(table(data$Irrigation, data$Education))   # X-squared = 3.3307, df = 3, p-value = 0.3434
+chisq.test(table(data$Gross.value.of.farm.products))   # X-squared = 21.067, df = 5, p-value = 0.0007869
+
+```
+
+
+# Fig. 1b Random Forest analysis
+
+```{r}
+otu01 <- read.csv("./Data/Social_survey_data.csv", header = T, row.names = 1)
+colnames(otu01)
+
+# Choose the socioeconomic data for random forest classification analysis
+otu <- otu01[,3:12]
+
+# Convert numerical variables into categorical variables such as factors, and perform classification using Random Forest.
+otu$Irrigation <- factor(otu$Irrigation, levels = c("0", "1"), labels = c("No", "Yes"), ordered = TRUE)
+otu$Irrigation.history <- factor(otu$Irrigation.history, levels = c("0", "1"), labels = c("No", "Yes"), ordered = TRUE)
+otu$drought.toler.variety.used <- factor(otu$drought.toler.variety.used, 
+                                         levels = c("1", "2", "3", "4", "5"), 
+                                         labels = c("not apply", "not use", "on some fields", "on all/most fields planted to same crop", "on all/most of my operation"), 
+                                         ordered = TRUE)
+otu$healthy.soil.increa.drought.resillience <- factor(otu$healthy.soil.increa.drought.resillience, 
+                          levels = c("1", "2", "3", "4", "5"), 
+                          labels = c("strongly disagree", "disagree", "not sure", "agree", "strongly agree"), 
+                                                      ordered = TRUE)
+otu$healthy.soil.increa.yields <- factor(otu$healthy.soil.increa.yields, 
+                          levels = c("1", "2", "3", "4", "5"), 
+                          labels = c("strongly disagree", "disagree", "not sure", "agree", "strongly agree"), 
+                          ordered = TRUE)
+otu$concern.drought.impact <- factor(otu$concern.drought.impact, 
+                          levels = c("1", "2", "3", "4", "5"), 
+                          labels = c("not at all concerned", "not very concerned", "somewhat concerned", "very concerned", "extremenly concerned"), 
+                                      ordered = TRUE)
+otu$warming.on.yield <- factor(otu$warming.on.yield, 
+                       levels = c("1", "2", "3", "4", "5"), 
+                       labels = c("not at all concerned", "not very concerned", "somewhat concerned", "very concerned", "extremenly concerned"), ordered = TRUE)
+otu$Education <- factor(otu$Education, 
+                        levels = c("1", "2", "3", "4"), 
+                        labels = c("Less than high school", "High school diploma", "Some college", "Bachelor's degree or higher"), 
+                        ordered = TRUE)
+otu$Year.became.decision.maker <- factor(otu$Year.became.decision.maker, 
+                                         levels = c("1", "2", "3", "4","5"), 
+                                         labels = c("10 years", "20 years", "30 years", "40 years", "more than 40 years"), 
+                                         ordered = TRUE)
+otu$Gross.value.of.farm.products <- factor(otu$Gross.value.of.farm.products, 
+                                           levels = c("1", "2", "3", "4", "5", "6"), 
+                                           labels = c("less than $100,000", "$100,000-$249,999", "$250,000-$349,999", "$350,000-$499,999","$500,000-$999,999","greater than $1,000,000"), 
+                                           ordered = TRUE)
+colnames(otu)
+
+# Perform random forest analysis; This method obtains variation explained by the model.
+set.seed(123)
+otu_forest <- randomForest(Irrigation~., data = otu, importance = TRUE, ntree = 1000, mtry = 3, na.action = na.omit)
+otu_forest
+
+# Creating an Importance Ranking Chart (Using the Built-in Method)
+varImpPlot(otu_forest)
+
+# Perform random forest analysis using rfPermute, where we can obtain model P-values
+set.seed(1234)
+otu_rfP <- rfPermute(Irrigation ~., data = otu, importance=TRUE, ntree=500, nrep=1000, proximity=T, na.action=na.omit)
+otu_rfP
+
+
+# 1). Extract the importance scores for the predictor variables (standardized scores)
+importance_otu.scale <- data.frame(importance(otu_rfP, scale = TRUE), check.names = FALSE)
+importance_otu.scale
+# plot scaled importance scores
+plotImportance(otu_rfP, scale = TRUE)
+# plot unscaled and only significant scores
+plotImportance(otu_rfP, scale = FALSE, sig.only = TRUE)
+
+
+# Extracting the significance of the importance scores for predictor variables (using standardized scores as an example)
+# summary(otu_rfP)
+importance_otu.scale.pval <- (otu_rfP$pval)[ , , 2]
+importance_otu.scale.pval <- na.omit(importance_otu.scale.pval)
+importance_otu.scale.pval
+
+# Create a chart to display the importance scores of the predictor variables (standardized scores)
+plot(importance(otu_rfP, scale = TRUE))
+
+# Sort the predictor variables by importance score, for example, based on “%IncMSE”
+importance_otu.scale <- importance_otu.scale[order(importance_otu.scale$'MeanDecreaseAccuracy', decreasing = TRUE), ]
+importance_otu.scale
+
+
+# Ploting of %IncMSE value
+library(ggplot2)
+
+importance_otu.scale$OTU_name <- rownames(importance_otu.scale)
+importance_otu.scale$OTU_name <- factor(importance_otu.scale$OTU_name, levels = importance_otu.scale$OTU_name)
+
+# Cross-validation results indicate that the model with the first 9 predictors has the best fitness.
+importance_otu.scale <- importance_otu.scale[1:9,]
+
+theme_set(theme_bw())
+p <- ggplot() + 
+  geom_col(data = importance_otu.scale, aes(reorder(OTU_name, `MeanDecreaseAccuracy`), `MeanDecreaseAccuracy`),
+           width=0.65, fill= '#4169B2', color= "black", alpha = 0.9) +    # #BB2BA0
+  labs(title = NULL, x = NULL, y = 'Mean dcrease in accuracy', fill = NULL) +
+  theme(panel.grid = element_blank(),
+        #panel.background = element_blank(),
+        axis.line = element_line(colour = 'black'),
+        axis.text = element_text(size = 15, colour = "black"),
+        axis.title = element_text(size = 15, colour = "black")) +
+  scale_y_continuous(expand = c(0, 0),limits = c(-10, 40), breaks = seq(-10, 40, 10))
+
+p + coord_flip() #+ geom_hline(yintercept = 0, linetype = "dashed")
+
+# Indicates the significance of predictor variables; by default, p < 0.05 is denoted by *, p < 0.01 by **, and p < 0.001 by ***
+for (OTU in rownames(importance_otu.scale)) {
+  importance_otu.scale[OTU,'MeanDecreaseAccuracy'] <- importance_otu.scale.pval[OTU,'MeanDecreaseAccuracy']
+  if (importance_otu.scale[OTU,'MeanDecreaseAccuracy'] >= 0.05) importance_otu.scale[OTU,'MDA.sig'] <- ''
+  else if (importance_otu.scale[OTU,'MeanDecreaseAccuracy.pval'] >= 0.01 & importance_otu.scale[OTU,'MeanDecreaseAccuracy.pval'] < 0.05) importance_otu.scale[OTU,'MeanDecreaseAccuracy.sig'] <- '*'
+  else if (importance_otu.scale[OTU,'MeanDecreaseAccuracy.pval'] >= 0.001 & importance_otu.scale[OTU,'MeanDecreaseAccuracy.pval'] < 0.01) importance_otu.scale[OTU,'MeanDecreaseAccuracy.sig'] <- '**'
+  else if (importance_otu.scale[OTU,'MeanDecreaseAccuracy.pval'] < 0.001) importance_otu.scale[OTU,'MeanDecreaseAccuracy.sig'] <- '***'
+}
+
+p <- p + geom_text(data = importance_otu.scale,
+                   aes(x = OTU_name, y = `MeanDecreaseAccuracy`, label = `MeanDecreaseAccuracy.sig`), nudge_y = 1)
+
+p1 <- p + coord_flip() +
+  annotate('text', label=sprintf('italic(R^2) == %.2f', 22.1), x = 2, y = 20, size = 5, parse=TRUE)
+p1
+
+ggsave("./Output/Fig.1b_Random.Forest.classification.results.pdf", p1, width = 7.5, height = 5)
+```
+
+

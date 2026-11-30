@@ -1,0 +1,1348 @@
+---
+title: "Extract drought intensity data from Satellite figures"
+author: "Jipeng Luo"
+date: "2026-11-30"
+output: pdf_document
+---
+
+## First, download the Cog_20xx_NCLI_GRID monthly data set from the satellite figures.
+# Then, extract the drought intensity data from these figures.
+
+# Load packages
+
+```{r}
+library(terra)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(readr)
+```
+
+## 1. Read the farm coordinates
+
+```{r}
+## Suppose farm data frame includes：farm_id, longitude, latitude
+farm <- read.csv("./Data/Design_74_理化和坐标.csv", header = T, row.names = 1)
+# For example
+stopifnot(all(c("farmID", "long", "lat") %in% names(farm)))
+## Convert to a spatial point
+pts <- vect(farm, geom = c("long", "lat"), crs = "EPSG:4326")
+```
+
+
+## 2. read the satellite images with .tif extension from 2013
+
+```{r}
+files <- list.files(
+  path = "./Data/2013/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2013/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2013.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2013.csv")
+```
+
+
+## 3. read the satellite images with .tif extension from 2014
+
+```{r}
+files <- list.files(
+  path = "./Data/2014/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2014/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2014.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2014.csv")
+```
+
+
+## 4. read the satellite images with .tif extension from 2015
+
+```{r}
+files <- list.files(
+  path = "./Data/2015/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2015/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2015.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2015.csv")
+```
+
+
+## 5. read the satellite images with .tif extension from 2016
+
+```{r}
+files <- list.files(
+  path = "./Data/2016/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2016/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2016.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2016.csv")
+```
+
+
+## 6. read the satellite images with .tif extension from 2017
+
+```{r}
+files <- list.files(
+  path = "./Data/2017/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2017/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2017.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2017.csv")
+```
+
+
+## 7. read the satellite images with .tif extension from 2018
+
+```{r}
+files <- list.files(
+  path = "./Data/2018/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2018/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2018.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2018.csv")
+```
+
+
+## 8. read the satellite images with .tif extension from 2019
+
+```{r}
+files <- list.files(
+  path = "./Data/2019/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2019/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2019.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2019.csv")
+```
+
+
+## 9. read the satellite images with .tif extension from 2020
+
+```{r}
+files <- list.files(
+  path = "./Data/2020/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2020/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2020.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2020.csv")
+```
+
+
+## 10. read the satellite images with .tif extension from 2021
+
+```{r}
+files <- list.files(
+  path = "./Data/2021/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2021/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2021.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2021.csv")
+```
+
+
+## 10. read the satellite images with .tif extension from 2022
+
+```{r}
+files <- list.files(
+  path = "./Data/2022/",  # load .tif file stored in the /2013 folder
+  pattern = "\\.tif$",
+  full.names = TRUE
+)
+
+# Ensure that the files are arranged in chronological order
+files <- sort(files)
+
+if (length(files) == 0) {
+  stop("No tif files found in folder './Data/2022/'")
+}
+
+## Read raster
+r_stack <- rast(files)
+
+
+## 3. Check and unify the coordinate system
+if (!same.crs(pts, r_stack)) {
+  pts <- project(pts, crs(r_stack))
+}
+
+
+# Check the number of band in each file
+band_n <- sapply(files, function(f) nlyr(rast(f)))
+print(data.frame(file = basename(files), n_bands = band_n))
+
+# Extract only the first layer of each file
+r_list <- lapply(files, function(f) rast(f)[[1]])
+r_stack <- rast(r_list)
+
+# Extract Month and Year
+layer_names <- str_extract(basename(files), "\\d{6}")
+
+# Check again
+stopifnot(length(layer_names) == nlyr(r_stack))
+names(r_stack) <- layer_names
+
+
+## 4. Extract the monthly drought values for each farm
+# values <- extract(r_stack, pts)
+xy <- farm[, c("long", "lat")]
+values <- terra::extract(r_stack, xy)
+## The first column is usually the ID, followed by the values for each month
+
+## Merge farm_id
+monthly_df <- values |>
+  mutate(farm_id = farm$farmID) |>
+  relocate(farm_id, .before = 1)
+
+
+## 5. Convert to a long table for easy review and summarization
+
+monthly_long <- monthly_df |>
+  select(-ID) |>
+  pivot_longer(
+    cols = -farm_id,
+    names_to = "year_month",
+    values_to = "drought_value"
+  ) |>
+  mutate(
+    year = as.integer(substr(year_month, 1, 4)),
+    month = as.integer(substr(year_month, 5, 6))
+  ) |>
+  arrange(farm_id, year, month)
+
+print(head(monthly_long))
+
+
+## 6. Calculate the Annual Drought Coefficient
+## Here are 4 commonly used metrics
+
+annual_drought <- monthly_long |>
+  group_by(farm_id, year) |>
+  summarise(
+    n_months = sum(!is.na(drought_value)),
+    
+    # 1) Annual mean drought severity: The lower the value, the drier the conditions
+    annual_drought_mean = mean(drought_value, na.rm = TRUE),
+    
+    # 2) Percentage of Dry Months: The threshold can be adjusted, e.g., < -1 or < -0.5
+    annual_drought_freq = mean(drought_value < -1, na.rm = TRUE),
+    
+    # 3) Most Severe Drought Levels This Year: The Lower the Number, the More Severe the Drought
+    annual_drought_min = min(drought_value, na.rm = TRUE),
+    
+    # 4) Volatility During the Year
+    annual_drought_sd = sd(drought_value, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+## If there are too few points for certain months, you can set a minimum retention threshold.
+## For example: Retained for at least 8 months
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean = ifelse(n_months >= 8, annual_drought_mean, NA),
+    annual_drought_freq = ifelse(n_months >= 8, annual_drought_freq, NA),
+    annual_drought_min  = ifelse(n_months >= 8, annual_drought_min,  NA),
+    annual_drought_sd   = ifelse(n_months >= 8, annual_drought_sd,   NA)
+  )
+
+
+## 7. To construct an annual drought index ranging from 0 to 1
+## Recommend using annual_drought_mean 
+## Note: The smaller the original index value, the drier the material; therefore, invert the value first and then normalize it.
+## =================The following function scales the data to a range between 0 and 1
+
+range01 <- function(x) {
+  (x - min(x, na.rm = TRUE)) / (max(x, na.rm = TRUE) - min(x, na.rm = TRUE))
+}
+
+annual_drought <- annual_drought |>
+  mutate(
+    annual_drought_mean_rev = -annual_drought_mean,
+    annual_drought_index_01 = range01(annual_drought_mean_rev)
+  )
+
+## annual_drought_index_01:
+## The higher the value, the drier it is; the range is 0–1.
+
+## 8. Exporting results
+## ===============================================
+write_csv(monthly_long, "./Output/farm_monthly_drought_2022.csv")
+write_csv(annual_drought, "./Output/farm_annual_drought_2022.csv")
+```
+
+
+
+
+```{r}
+
+```
+

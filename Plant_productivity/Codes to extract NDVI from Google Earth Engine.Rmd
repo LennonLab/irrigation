@@ -1,0 +1,203 @@
+---
+title: "Codes to extract NDVI from Google Earth Engine"
+author: "Jipeng Luo"
+date: "2026-11-29"
+output: pdf_document
+---
+
+## The following .Java codes are used to extract the NDVI from Google Earth Engine (https://code.earthengine.google.com/).
+# Due to differences in satellite platform, spatial resolution, time-series synthesis methods and data processing levels, 
+# there are differences among NDVI data available on the NASA website.
+# Please note that the following are Java codes that should be run on Google Earth Engine.
+
+```{r}
+// Step 1. Import Farmland Coordinates
+
+var farms = ee.FeatureCollection(
+  'projects/irrigation-516203/assets/Farm_coordinates001'
+);
+
+print('Number of farms:', farms.size());
+print('Farm information:', farms.limit(5));
+
+Map.centerObject(farms, 6);
+Map.addLayer(farms, {color: 'red'}, 'Agricultural fields');
+
+
+// Step 2. Load MODIS NDVI data
+
+var dataset = ee.ImageCollection('MODIS/061/MOD13Q1')
+.filterDate('2013-01-01', '2023-01-01')
+.filter(ee.Filter.calendarRange(6, 8, 'month'))
+.filterBounds(farms);
+
+print('Number of MODIS images:', dataset.size());
+print('MODIS dataset:', dataset.first());
+
+
+// Step 3.  NDVI Quality Control and Scaling
+
+var ndvi_clean = dataset.map(function(image) {
+  
+  // Extract Quality Control Bands
+  var qa = image.select('SummaryQA');
+  
+  // Retain only high-quality observations
+  var mask = qa.eq(0);
+  
+  // Extract the NDVI and scale it
+  var ndvi = image.select('NDVI')
+  .multiply(0.0001)
+  .rename('NDVI');
+  
+  // Filter the valid value range
+  var valid = ndvi.gte(-0.2).and(ndvi.lte(1));
+  
+  return ndvi
+  .updateMask(mask)
+  .updateMask(valid)
+  .copyProperties(image, ['system:time_start']);
+  
+});
+
+print('Quality-controlled NDVI:', ndvi_clean.first());
+
+
+// Step 4. Calculate the average NDVI for each farm each year
+
+var years = ee.List.sequence(2013, 2022);
+
+// Obtaining the Original MODIS Spatial Projection
+var nativeProjection = dataset.first()
+.select('NDVI')
+.projection();
+
+// Calculate the average NDVI for the growing season on a year-by-year basis
+var annual_ndvi = ee.FeatureCollection(
+  
+  years.map(function(year) {
+    
+    year = ee.Number(year);
+    
+    var start = ee.Date.fromYMD(year, 6, 1);
+    var end = ee.Date.fromYMD(year, 9, 1);
+    
+    var yearly_collection = ndvi_clean
+    .filterDate(start, end);
+    
+    // Calculate the average NDVI for the active growing season
+    var mean_ndvi = yearly_collection
+    .mean()
+    .rename('NDVI_mean');
+    
+    // Calculate the number of valid observations
+    var count_ndvi = yearly_collection
+    .count()
+    .unmask(0)
+    .rename('N_valid');
+    
+    // Combined Average NDVI and Number of Valid Observations
+    var annual_image = mean_ndvi
+    .addBands(count_ndvi);
+    
+    // Extract the annual NDVI for each farm field
+    var farm_values = annual_image.reduceRegions({
+      
+      collection: farms,
+      reducer: ee.Reducer.first(),
+      crs: nativeProjection,
+      scale: nativeProjection.nominalScale()
+      
+    });
+    
+    // Add the year and time
+    return farm_values.map(function(feature) {
+      
+      return feature.set({
+        
+        Year: year,
+        Start_date: start.format('YYYY-MM-dd'),
+        End_date: end.advance(-1, 'day')
+        .format('YYYY-MM-dd'),
+        N_total: yearly_collection.size()
+        
+      });
+      
+    });
+    
+  })
+  
+).flatten();
+
+
+// Check the results
+print('Annual NDVI results:', annual_ndvi.limit(10));
+print('Total number of records:', annual_ndvi.size());
+print('Records by year:', annual_ndvi.aggregate_histogram('Year')
+);
+
+
+// Step 5. Display the average NDVI on the map
+
+var ndvi_2022 = ndvi_clean
+.filterDate('2022-06-01', '2022-9-01')
+.mean()
+.clip(farms.geometry().bounds());
+
+var ndvi_vis = {
+  
+  min: 0,
+  max: 0.9,
+  
+  palette: [
+    'ffffff',
+    'ce7e45',
+    'df923d',
+    'f1b555',
+    'fcd163',
+    '99b718',
+    '74a901',
+    '66a000',
+    '529400',
+    '3e8601',
+    '207401',
+    '056201',
+    '004c00',
+    '023b01',
+    '012e01',
+    '011d01',
+    '011301'
+  ]
+  
+};
+
+Map.addLayer(
+  ndvi_2022,
+  ndvi_vis,
+  'Mean NDVI 2022 (June-Aug)'
+);
+
+
+// Step 6. Export Annual NDVI Data to Google Drive and manually download them.
+
+Export.table.toDrive({
+  collection: annual_ndvi,
+  description: 'MOD13Q1_Annual_NDVI_2013_2022_June_Aug',
+  folder: 'NDVI_Data',
+  fileNamePrefix: 'MOD13Q1_Annual_NDVI_2013_2022_June_Aug',
+  fileFormat: 'CSV',
+  selectors: [
+    'FarmID',
+    'Latitude',
+    'Longitude',
+    'Year',
+    'Start_date',
+    'End_date',
+    'NDVI_mean',
+    'N_valid',
+    'N_total'
+  ]
+  
+});
+
+```
