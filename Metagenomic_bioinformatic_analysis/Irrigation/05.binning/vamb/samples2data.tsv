@@ -1,0 +1,59 @@
+s01 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s01_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s01_paired_R2.clean.fq.gz 
+s02 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s02_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s02_paired_R2.clean.fq.gz 
+s03 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s03_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s03_paired_R2.clean.fq.gz 
+s04 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s04_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s04_paired_R2.clean.fq.gz 
+s05 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s05_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s05_paired_R2.clean.fq.gz 
+s06 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s06_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s06_paired_R2.clean.fq.gz 
+s07 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s07_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s07_paired_R2.clean.fq.gz 
+s08 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s08_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s08_paired_R2.clean.fq.gz 
+s09 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s09_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s09_paired_R2.clean.fq.gz 
+s10 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s10_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s10_paired_R2.clean.fq.gz 
+s11 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s11_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s11_paired_R2.clean.fq.gz 
+s12 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s12_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s12_paired_R2.clean.fq.gz 
+s13 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s13_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s13_paired_R2.clean.fq.gz 
+s14 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s14_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s14_paired_R2.clean.fq.gz 
+s15 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s15_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s15_paired_R2.clean.fq.gz 
+s16 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s16_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s16_paired_R2.clean.fq.gz 
+s17 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s17_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s17_paired_R2.clean.fq.gz 
+s18 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s18_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s18_paired_R2.clean.fq.gz 
+s19 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s19_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s19_paired_R2.clean.fq.gz 
+s20 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s20_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s20_paired_R2.clean.fq.gz
+s21 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s21_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s21_paired_R2.clean.fq.gz 
+s22 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s22_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s22_paired_R2.clean.fq.gz 
+s23 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s23_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s23_paired_R2.clean.fq.gz 
+s24 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s24_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s24_paired_R2.clean.fq.gz 
+s25 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s25_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s25_paired_R2.clean.fq.gz 
+s26 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s26_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s26_paired_R2.clean.fq.gz 
+s27 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s27_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s27_paired_R2.clean.fq.gz 
+s28 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s28_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s28_paired_R2.clean.fq.gz 
+s29 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s29_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s29_paired_R2.clean.fq.gz 
+s30 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s30_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s30_paired_R2.clean.fq.gz
+s31 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s31_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s31_paired_R2.clean.fq.gz 
+s32 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s32_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s32_paired_R2.clean.fq.gz 
+s33 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s33_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s33_paired_R2.clean.fq.gz 
+s34 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s34_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s34_paired_R2.clean.fq.gz 
+s35 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s35_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s35_paired_R2.clean.fq.gz 
+s36 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s36_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s36_paired_R2.clean.fq.gz 
+s37 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s37_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s37_paired_R2.clean.fq.gz 
+s38 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s38_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s38_paired_R2.clean.fq.gz 
+s39 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s39_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s39_paired_R2.clean.fq.gz 
+s40 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s40_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s40_paired_R2.clean.fq.gz
+s41 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s41_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s41_paired_R2.clean.fq.gz 
+s42 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s42_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s42_paired_R2.clean.fq.gz 
+s43 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s43_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s43_paired_R2.clean.fq.gz 
+s44 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s44_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s44_paired_R2.clean.fq.gz 
+s45 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s45_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s45_paired_R2.clean.fq.gz 
+s46 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s46_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s46_paired_R2.clean.fq.gz 
+s47 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s47_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s47_paired_R2.clean.fq.gz 
+s48 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s48_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s48_paired_R2.clean.fq.gz 
+s49 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s49_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s49_paired_R2.clean.fq.gz 
+s50 /N/project/luojp_CNH2/metagenomic01/02.cleandata/s50_paired_R1.clean.fq.gz /N/project/luojp_CNH2/metagenomic01/02.cleandata/s50_paired_R2.clean.fq.gz 
+
+
+
+
+
+
+
+
+

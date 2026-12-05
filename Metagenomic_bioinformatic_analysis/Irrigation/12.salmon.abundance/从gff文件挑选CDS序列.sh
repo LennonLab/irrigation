@@ -1,0 +1,21 @@
+sed -n '/##FASTA/q;p' metagG.gff | awk '$3=="CDS"' | awk '{print $9'} | awk 'gsub(";.*","")' | awk 'gsub("ID=","")' > s89.CDS_names.txt
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
