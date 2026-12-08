@@ -1,0 +1,618 @@
+---
+title: "Variance partitioning analysis (VPA)"
+author: "Jipeng Luo"
+date: "2026-11-17"
+output: pdf_document
+---
+
+## Variance partitioning analysis
+
+## Clear workspace and set directory
+
+```{r setup}
+rm(list=ls())
+getwd()
+setwd("~/GitHub/irrigation/7.Betadiversity")
+```
+
+# Load packages
+
+```{r}
+library(vegan)
+library(geosphere)
+library(mice)
+```
+
+# If you enter a NA value, R cannot perform subsequent calculations; a numeric value is required.
+# Missing values in soil pH and bulk density were estimated using multiple imputation by 
+# chained equations (MICE) with predictive mean matching (PMM), based on relevant soil physicochemical properties 
+# and site characteristics. Thirty imputed datasets were generated, and the median imputed value for
+# each missing observation was used to construct a complete dataset while preserving all observed values.
+
+
+```{r}
+soil <- read.csv("../../data/Betadiversity/Vetted_soil_properties.csv", row.names = 1, check.names = FALSE)
+design <- read.csv("../../data/Betadiversity/Metadata.csv", row.names = 1)
+
+# Match sample IDs
+stopifnot(setequal(rownames(soil), rownames(design)))
+design <- design[rownames(soil), , drop = FALSE]
+
+# 2. Inspect missing values
+colSums(is.na(soil[, c("pH", "bulk.density")]))
+
+# 3. Variables for imputation
+imp_data <- data.frame(
+  pH = soil$pH,
+  bulk.density = soil$bulk.density,
+  OtherCations = soil$OtherCations,
+  Cu = soil$Cu,
+  NH4 = soil$NH4,
+  OM = soil$OM,
+  Sand = soil$Sand,
+  Clay = soil$Clay,
+  SM.M10 = soil$SM.M10,
+  Irrigation = factor(design$Irrigation),
+  State = factor(design$State),
+  row.names = rownames(soil)
+)
+
+# 4. Define imputation methods
+meth <- mice::make.method(imp_data)
+meth[] <- ""
+
+if (anyNA(imp_data$pH))
+  meth["pH"] <- "pmm"
+
+if (anyNA(imp_data$bulk.density))
+  meth["bulk.density"] <- "pmm"
+
+# 5. Predictor matrix
+pred <- mice::make.predictorMatrix(imp_data)
+pred[,] <- 0
+
+pred["pH", c(
+  "OtherCations", "Cu", "NH4", "OM",
+  "Irrigation", "State"
+)] <- 1
+
+pred["bulk.density", c(
+  "OM", "Sand", "Clay", "SM.M10",
+  "Irrigation", "State"
+)] <- 1
+
+# 6. Multiple imputation
+set.seed(1234)
+imp <- mice(imp_data, m = 30, maxit = 10, method = meth, predictorMatrix = pred, donors = 5, printFlag = TRUE)
+
+
+# 7. Extract imputed values for pH and bulk.density
+missing_pH <- which(is.na(soil$pH))
+missing_bulk <- which(is.na(soil$bulk.density))
+
+# Extract pH imputed values
+pH_values <- sapply(1:30, function(i) {
+  completed <- mice::complete(imp, i)
+  completed$pH[missing_pH]
+})
+
+rownames(pH_values) <- rownames(soil)[missing_pH]
+
+# Extract bulk.density imputed values
+bulk_values <- sapply(1:30, function(i) {
+  completed <- mice::complete(imp, i)
+  completed$bulk.density[missing_bulk]
+})
+
+rownames(bulk_values) <- rownames(soil)[missing_bulk]
+
+
+# 8. Summarize imputation results
+# pH summary
+pH_summary <- data.frame(
+  SampleID = rownames(pH_values),
+  Mean = rowMeans(pH_values),
+  Median = apply(pH_values, 1, median),
+  SD = apply(pH_values, 1, sd),
+  Min = apply(pH_values, 1, min),
+  Max = apply(pH_values, 1, max)
+)
+
+# bulk.density summary
+bulk_summary <- data.frame(
+  SampleID = rownames(bulk_values),
+  Mean = rowMeans(bulk_values),
+  Median = apply(bulk_values, 1, median),
+  SD = apply(bulk_values, 1, sd),
+  Min = apply(bulk_values, 1, min),
+  Max = apply(bulk_values, 1, max)
+)
+
+print(pH_summary)
+print(bulk_summary)
+
+
+# 9. Generate one representative completed dataset
+soil_imputed <- soil
+
+# Fill missing pH values
+soil_imputed$pH[missing_pH] <- pH_summary$Median
+
+# Fill missing bulk.density values
+soil_imputed$bulk.density[missing_bulk] <- bulk_summary$Median
+
+
+# 10. Check imputation results
+colSums(is.na(
+  soil_imputed[, c("pH", "bulk.density")]
+))
+
+# Check that observed values remain unchanged
+stopifnot(
+  identical(
+    soil$pH[!is.na(soil$pH)],
+    soil_imputed$pH[!is.na(soil$pH)]
+  ),
+  identical(
+    soil$bulk.density[!is.na(soil$bulk.density)],
+    soil_imputed$bulk.density[!is.na(soil$bulk.density)]
+  )
+)
+
+
+# 11. Export results
+write.csv(soil_imputed, "output/Vetted_soil_properties_gb_imputed.csv")
+write.csv(pH_summary, "output/pH_imputation_summary.csv", row.names = FALSE)
+write.csv(bulk_summary, "output/bulk_density_imputation_summary.csv", row.names = FALSE)
+
+# Export all 30 imputed datasets
+for (i in 1:30) {
+  soil_i <- soil
+  completed <- mice::complete(imp, i)
+  
+  soil_i$pH[missing_pH] <-
+    completed$pH[missing_pH]
+  
+  soil_i$bulk.density[missing_bulk] <-
+    completed$bulk.density[missing_bulk]
+  
+  write.csv(
+    soil_i,
+    paste0("Vetted_soil_properties_imputed_", i, ".csv")
+  )
+}
+
+
+```
+
+
+
+# select non-irrigated samples
+
+```{r}
+design <- read.csv("../../data/Betadiversity/Metadata.csv", header = T,row.names = 1)
+# Select irrigated  samples
+irrigated.sample <- rownames(design)[design$Irrigation == "irrigated"]
+# Choose non-irrigated samples
+unirrigated.sample <- rownames(design)[design$Irrigation == "non-irrigated"]
+
+set.seed(1234)
+comm_data01 <- read.csv("../../data/Betadiversity/RPKM.species.abundance.csv", header = T, row.names = 1)
+comm_data02 <- comm_data01[,rownames(design)]
+comm.irr <- comm_data02[,irrigated.sample]
+comm.unirr <- comm_data02[,unirrigated.sample]
+
+# Soil properties
+env_data.all <- read.csv("output/Vetted_soil_properties_gb_imputed.csv", header = T, row.names = 1)
+env_data.all.unirr <- env_data.all[unirrigated.sample,]
+
+# Spatial data (PCNM1, PCNM2)
+pcnm_vectors <- env_data.all.unirr[,c(1,2)]
+# Climatic data
+climate <- env_data.all.unirr[,c(37,38)]
+```
+
+
+# Variation partitioning analysis of taxonomic communities in non-irrigated fields
+
+```{r}
+#===========================check collinearity=================================
+# remove factors with vif > 20
+# pure soil physico-chemical properties
+colnames(env_data.all.unirr)
+env_data.unirr <- env_data.all.unirr[ ,-c(1,2,3,6,7,8,10:12,13:16,18,19,28:38)]
+env_data.norm.unirr <- scale(env_data.unirr)
+colnames(env_data.all.unirr)
+
+# Combine variables
+explanatory_vars <- cbind(pcnm_vectors, env_data.norm.unirr, climate)
+
+# Hellinger transformation
+comm_data_hel <- decostand(comm.unirr, method = "hellinger")
+
+# Initial and complete models
+rda_null <- rda(t(comm_data_hel) ~ 1, data = explanatory_vars)
+rda_full <- rda(t(comm_data_hel) ~ ., data = explanatory_vars)
+
+# Check for multicollinearity; ensure that the VIF for all variables is less than 20
+vif_result <- vif.cca(rda_full)
+print(round(vif_result, 3))  # keep factors with vif < 20, which indicates non-collinear factors.
+
+# non-irrigated samples
+comm.unirr <- comm_data02[,unirrigated.sample]
+# Calculate Bray-Curtis
+comm_dist <- vegdist(t(comm.unirr), method = "bray")
+
+# Select non-collinear soil properties for the variance partitioning analysis.
+env_data.norm.sig <- env_data.norm.unirr[,c('SM.M10','bulk.density','pH','Mn','Fe','Zn','Cu','Sand','Aggregate.stability','gravperc_loss')] # 'pH','gravperc_loss','Aggregate.stability'
+
+# env_data plus climate
+env_data.norm.climate <- cbind(env_data.norm.sig, as.matrix(climate))
+
+
+#=========================Variation partioning analysis (VPA)===========================
+# Community hellinger transformation
+comm_data_hel <- decostand(t(comm.unirr), method = "hellinger")
+
+# Model VPA of Soil properties, spatial effect, climatic factors
+varpart_result <- varpart(
+  comm_data_hel,                  # community data
+  env_data.norm.sig,              # soil property effect
+  as.matrix(pcnm_vectors$PCNM2),  # spatial effect
+  as.matrix(climate)              # climatic effect
+)
+
+print(varpart_result)
+png(filename = "output/Variation_partitioning_Taxonomy_non-irrigated.png", width = 2400, height = 2000, res = 300)
+plot(varpart_result, bg = c("hotpink","skyblue","forestgreen","yellow"))
+dev.off()
+
+
+# Model VPA of environmental effect, climatic factors
+varpart_result02 <- varpart(
+  comm_data_hel,            # community data
+  env_data.norm.climate,    # The combined effect of soil and climate is perceived as the total environmental effect.
+  as.matrix(pcnm_vectors$PCNM2)
+)
+
+print(varpart_result02)
+plot(varpart_result02, bg = c("hotpink","skyblue","forestgreen"))
+
+# Species sorting effect
+pure_env <- varpart_result02$part$indfract$Adj.R.squared[1]  
+# Spatial-related effect refers to dispersal limitation effect
+pure_space <- varpart_result02$part$indfract$Adj.R.squared[2]
+
+# The ratio of species sorting to dispersal limitation effect (SDER)
+sder <- pure_env / pure_space  # 8.99
+
+cat("Pure environmental effect (species sorting):", pure_env, "\n")
+cat("Pure spatial effect (dispersal limitation):", pure_space, "\n")
+cat("SDER (Species Sorting to Dispersal Limitation Effect Ratio):", sder, "\n")
+
+```
+
+
+# Variation partitioning analysis of taxonomic communities in irrigated fields
+
+```{r}
+# Select irrigated  samples
+irrigated.sample <- rownames(design)[design$Irrigation == "irrigated"]
+
+#==========================Taxonomic communities===========================
+# Import taxonomic abundance data
+set.seed(1234)
+comm_data01 <- read.csv("../../data/Betadiversity/RPKM.species.abundance.csv", header = T, row.names = 1)
+comm_data02 <- comm_data01[,rownames(design)]
+comm.irr <- comm_data02[,irrigated.sample]
+comm.unirr <- comm_data02[,unirrigated.sample]
+
+# Environmental Data (Physicochemical, and Climatic)
+env_data.all <- read.csv("output/Vetted_soil_properties_gb_imputed.csv", header = T, row.names = 1)
+env_data.all.irr <- env_data.all[irrigated.sample,]
+colnames(env_data.all.irr)
+
+# Spatial and climatic data
+pcnm_vectors <- env_data.all.irr[,c(1,2)]
+climate <- env_data.all.irr[,c(37,38)]
+
+
+#==========================Checking for collinearity================================
+# Remove variables with severe multicollinearity (VIF > 20)
+# Pure soil physico-chemical properties
+colnames(env_data.all.irr)
+env_data.irr <- env_data.all.irr[ ,-c(1,2,3,6,7,10,12:18,19,23,28,29,30,31,33:38)]
+env_data.norm.irr <- scale(env_data.irr)  # -c(1,2,3,6,7,10,11,12,14:19,23,27,29,33:38)
+colnames(env_data.norm.irr)
+
+# Combine Explanatory Variables
+explanatory_vars <- cbind(pcnm_vectors[2], env_data.norm.irr, climate)
+# Hellinger transformation
+comm_data_hel <- decostand(comm.irr, method = "hellinger")
+
+# Initial and complete models; species data rows are labeled by species name
+rda_null <- rda(t(comm_data_hel) ~ 1, data = explanatory_vars)
+rda_full <- rda(t(comm_data_hel) ~ ., data = explanatory_vars)
+
+# Checking for Collinearity
+vif_result <- vif.cca(rda_full)
+print(round(vif_result, 3))   # keep factors with vif < 20, which indicates non-collinear factors.
+
+
+# Select irrigated samples
+comm.irr <- comm_data02[,irrigated.sample]
+# Bray-Curtis distance
+comm_dist <- vegdist(t(comm.irr), method = "bray")
+
+# Select non-collinear soil properties for the variance partitioning analysis.
+env_data.norm.sig <- env_data.norm.irr[,c('SM.M10','bulk.density','CN_ratio','pH','OM','Mn','Fe','Zn','Cu','Sand',
+                                          'Aggregate.stability','gravperc_loss','K_PerC')]
+# env_data plus climate
+env_data.norm.climate <- cbind(env_data.norm.sig, as.matrix(climate))
+
+
+#=====================Variation partioning analysis==========================
+# Community hellinger transformation
+comm_data_hel <- decostand(t(comm.irr), method = "hellinger")
+
+# Model VPA of Soil properties, spatial effect, climatic factors
+varpart_result <- varpart(
+  comm_data_hel,                  # community data
+  env_data.norm.sig,              # soil property effect
+  as.matrix(pcnm_vectors$PCNM1),  # spatial effect
+  as.matrix(climate)              # climatic effect
+)
+
+print(varpart_result)
+png(filename = "output/Variation_partitioning_Taxonomy_irrigated.png", width = 2400, height = 2000, res = 300)
+plot(varpart_result, bg = c("hotpink","skyblue","forestgreen","yellow"))
+dev.off()
+
+# Model VPA of environmental effect, climatic factors
+varpart_result02 <- varpart(
+  comm_data_hel,            # community data
+  env_data.norm.climate,    # The combined effect of soil and climate is perceived as the total environmental effect.
+  as.matrix(pcnm_vectors$PCNM1)
+)
+
+print(varpart_result02)
+plot(varpart_result02, bg = c("hotpink","skyblue","forestgreen"))
+
+
+# Extract environmental effects and spatial effects
+pure_env <- varpart_result02$part$indfract$Adj.R.squared[1]
+pure_space <- varpart_result02$part$indfract$Adj.R.squared[2] 
+
+# calculate SDER
+sder <- pure_env / pure_space  # 13.5 : 1
+
+cat("Pure environmental effect (species sorting):", pure_env, "\n")
+cat("Pure spatial effect (dispersal limitation):", pure_space, "\n")
+cat("SDER (Species Sorting to Dispersal Limitation Effect Ratio):", sder, "\n")
+```
+
+
+# Variation partitioning analysis of functional communities in non-irrigated fields
+
+```{r}
+#===========================non-nirrigated farms=================================
+design <- read.csv("../../data/Betadiversity/Metadata.csv", header = T,row.names = 1)
+# Choose non-irrigated samples
+unirrigated.sample <- rownames(design)[design$Irrigation == "non-irrigated"]
+
+set.seed(1234)
+comm_data01 <- read.csv("../../data/Betadiversity/RPKM.KO.abundance_9353.csv", header = T, row.names = 1)
+comm_data02 <- comm_data01[,rownames(design)]
+comm.irr <- comm_data02[,irrigated.sample]
+comm.unirr <- comm_data02[,unirrigated.sample]
+
+# Soil properties
+env_data.all <- read.csv("output/Vetted_soil_properties_gb_imputed.csv", header = T, row.names = 1)
+env_data.all.unirr <- env_data.all[unirrigated.sample,]
+
+# Spatial data (PCNM1, PCNM2)
+pcnm_vectors <- env_data.all.unirr[,c(1,2)]
+# Climatic data
+climate <- env_data.all.unirr[,c(37,38)]
+
+
+#===========================check collinearity=================================
+# remove factors with vif > 20
+# pure soil physico-chemical properties
+colnames(env_data.all.unirr)
+env_data.unirr <- env_data.all.unirr[ ,-c(1,2,3,6,7,8,10:12,13:16,18,19,28:38)]
+env_data.norm.unirr <- scale(env_data.unirr)
+colnames(env_data.all.unirr)
+
+# Combine variables
+explanatory_vars <- cbind(pcnm_vectors, env_data.norm.unirr, climate)
+
+# Hellinger transformation
+comm_data_hel <- decostand(comm.unirr, method = "hellinger")
+
+# Initial and complete models
+rda_null <- rda(t(comm_data_hel) ~ 1, data = explanatory_vars)
+rda_full <- rda(t(comm_data_hel) ~ ., data = explanatory_vars)
+
+# Check for multicollinearity; ensure that the VIF for all variables is less than 20
+vif_result <- vif.cca(rda_full)
+print(round(vif_result, 3))  # keep factors with vif < 20, which indicates non-collinear factors.
+
+# non-irrigated samples
+comm.unirr <- comm_data02[,unirrigated.sample]
+# Calculate Bray-Curtis
+comm_dist <- vegdist(t(comm.unirr), method = "bray")
+
+# Select non-collinear soil properties for the variance partitioning analysis.
+env_data.norm.sig <- env_data.norm.unirr[,c('SM.M10','bulk.density','pH','Mn','Fe','Zn','Cu','Sand','Aggregate.stability','gravperc_loss')] # 'pH','gravperc_loss','Aggregate.stability'
+
+# env_data plus climate
+env_data.norm.climate <- cbind(env_data.norm.sig, as.matrix(climate))
+
+
+#=========================Variation partioning analysis (VPA)===========================
+# Community hellinger transformation
+comm_data_hel <- decostand(t(comm.unirr), method = "hellinger")
+
+# Model VPA of Soil properties, spatial effect, climatic factors
+varpart_result <- varpart(
+  comm_data_hel,                  # community data
+  env_data.norm.sig,              # soil property effect
+  as.matrix(pcnm_vectors$PCNM2),  # spatial effect
+  as.matrix(climate)              # climatic effect
+)
+
+print(varpart_result)
+png(filename = "output/Variation_partitioning_Function_non-irrigated.png", width = 2400, height = 2000, res = 300)
+plot(varpart_result, bg = c("hotpink","skyblue","forestgreen","yellow"))
+dev.off()
+
+
+# Model VPA of environmental effect, climatic factors
+varpart_result02 <- varpart(
+  comm_data_hel,            # community data
+  env_data.norm.climate,    # The combined effect of soil and climate is perceived as the total environmental effect.
+  as.matrix(pcnm_vectors$PCNM2)
+)
+
+print(varpart_result02)
+plot(varpart_result02, bg = c("hotpink","skyblue","forestgreen"))
+
+# Species sorting effect
+pure_env <- varpart_result02$part$indfract$Adj.R.squared[1]  
+# Spatial-related effect refers to dispersal limitation effect
+pure_space <- varpart_result02$part$indfract$Adj.R.squared[2]
+
+# The ratio of species sorting to dispersal limitation effect (SDER)
+sder <- pure_env / pure_space  # 9.63
+
+cat("Pure environmental effect (species sorting):", pure_env, "\n")
+cat("Pure spatial effect (dispersal limitation):", pure_space, "\n")
+cat("SDER (Species Sorting to Dispersal Limitation Effect Ratio):", sder, "\n")
+
+```
+
+
+# Variation partitioning analysis of functional communities in irrigated fields
+
+```{r}
+# Select irrigated  samples
+irrigated.sample <- rownames(design)[design$Irrigation == "irrigated"]
+
+#==========================Taxonomic communities===========================
+# Import taxonomic abundance data
+set.seed(1234)
+comm_data01 <- read.csv("../../data/Betadiversity/RPKM.KO.abundance_9353.csv", header = T, row.names = 1)
+comm_data02 <- comm_data01[,rownames(design)]
+comm.irr <- comm_data02[,irrigated.sample]
+comm.unirr <- comm_data02[,unirrigated.sample]
+
+# Environmental Data (Physicochemical, and Climatic)
+env_data.all <- read.csv("output/Vetted_soil_properties_gb_imputed.csv", header = T, row.names = 1)
+env_data.all.irr <- env_data.all[irrigated.sample,]
+colnames(env_data.all.irr)
+
+# Spatial and climatic data
+pcnm_vectors <- env_data.all.irr[,c(1,2)]
+climate <- env_data.all.irr[,c(37,38)]
+
+
+#==========================Checking for collinearity================================
+# Remove variables with severe multicollinearity (VIF > 20)
+# Pure soil physico-chemical properties
+colnames(env_data.all.irr)
+env_data.irr <- env_data.all.irr[ ,-c(1,2,3,6,7,10,12:18,19,23,28,29,30,31,33:38)]
+env_data.norm.irr <- scale(env_data.irr)  # -c(1,2,3,6,7,10,11,12,14:19,23,27,29,33:38)
+colnames(env_data.norm.irr)
+
+# Combine Explanatory Variables
+explanatory_vars <- cbind(pcnm_vectors[2], env_data.norm.irr, climate)
+# Hellinger transformation
+comm_data_hel <- decostand(comm.irr, method = "hellinger")
+
+# Initial and complete models; species data rows are labeled by species name
+rda_null <- rda(t(comm_data_hel) ~ 1, data = explanatory_vars)
+rda_full <- rda(t(comm_data_hel) ~ ., data = explanatory_vars)
+
+# Checking for Collinearity
+vif_result <- vif.cca(rda_full)
+print(round(vif_result, 3))   # keep factors with vif < 20, which indicates non-collinear factors.
+
+
+# Select irrigated samples
+comm.irr <- comm_data02[,irrigated.sample]
+# Bray-Curtis distance
+comm_dist <- vegdist(t(comm.irr), method = "bray")
+
+# Select non-collinear soil properties for the variance partitioning analysis.
+env_data.norm.sig <- env_data.norm.irr[,c('SM.M10','bulk.density','CN_ratio','pH','OM','Mn','Fe','Zn','Cu','Sand',
+                                          'Aggregate.stability','gravperc_loss','K_PerC')]
+# env_data plus climate
+env_data.norm.climate <- cbind(env_data.norm.sig, as.matrix(climate))
+
+
+#=====================Variation partioning analysis==========================
+# Community hellinger transformation
+comm_data_hel <- decostand(t(comm.irr), method = "hellinger")
+
+# Model VPA of Soil properties, spatial effect, climatic factors
+varpart_result <- varpart(
+  comm_data_hel,                  # community data
+  env_data.norm.sig,              # soil property effect
+  as.matrix(pcnm_vectors$PCNM1),  # spatial effect
+  as.matrix(climate)              # climatic effect
+)
+
+print(varpart_result)
+png(filename = "output/Variation_partitioning_Function_irrigated.png", width = 2400, height = 2000, res = 300)
+plot(varpart_result, bg = c("hotpink","skyblue","forestgreen","yellow"))
+dev.off()
+
+# Model VPA of environmental effect, climatic factors
+varpart_result02 <- varpart(
+  comm_data_hel,            # community data
+  env_data.norm.climate,    # The combined effect of soil and climate is perceived as the total environmental effect.
+  as.matrix(pcnm_vectors$PCNM1)
+)
+
+print(varpart_result02)
+plot(varpart_result02, bg = c("hotpink","skyblue","forestgreen"))
+
+
+# Extract environmental effects and spatial effects
+pure_env <- varpart_result02$part$indfract$Adj.R.squared[1]
+pure_space <- varpart_result02$part$indfract$Adj.R.squared[2] 
+
+# calculate SDER
+sder <- pure_env / pure_space  # 11.69 : 1
+
+cat("Pure environmental effect (species sorting):", pure_env, "\n")
+cat("Pure spatial effect (dispersal limitation):", pure_space, "\n")
+cat("SDER (Species Sorting to Dispersal Limitation Effect Ratio):", sder, "\n")
+```
+
+
+
+#=============Plot the result of selection / dispersal effect ratio (SDER)============
+
+```{r}
+library(ggplot2)
+data <- data.frame(value = c(13.5, 8.97, 11.75, 9.62),
+                   group = c("Taxonomy","Taxonomy","Function","Function"),
+                   Treatment = c("Irrigated","non-irrigated","Irrigated","non-irrigated"))
+data$group <- factor(data$group, levels = c("Taxonomy","Function"))
+
+theme_set(theme_bw())
+p01 <- ggplot(data, aes(x = group, y = value)) +
+  geom_bar(aes(fill = Treatment), stat = "identity", position = "dodge", alpha = 0.7) +
+  scale_fill_manual(values = c("#4169B2", "#BB2BA0")) +
+  xlab("") + 
+  ylab("Selection / dispersal effect ratio") +
+  theme(axis.text = element_text(size = 16, colour = "black"),
+        axis.title = element_text(size = 16, colour = "black"),
+        panel.grid = element_blank())
+
+p01
+ggsave("../../figures/Fig.5h_Selection - dispersal effect ratio.pdf", p01, width = 5, height = 5)
+```
+

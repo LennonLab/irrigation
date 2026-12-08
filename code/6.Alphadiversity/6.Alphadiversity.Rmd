@@ -1,0 +1,350 @@
+---
+title: "Calculation of alpha-diversity"
+author: "Jipeng Luo"
+date: "2026-11-11"
+output: pdf_document
+---
+
+## Calculation of taxonomic and functional alpha-diversity
+
+## Load packages and functions
+```{r}
+library(vegan)
+library(dplyr)
+library(lmerTest)
+library(lme4)
+```
+
+
+# Retrieve and set the working directory
+```{r}
+rm(list=ls())
+getwd()
+setwd("~/GitHub/irrigation/code/6.Alphadiversity")
+```
+
+
+# Rarefy abundance data to minimum sequencing depth
+
+```{r}
+design <- read.csv("../../data/Alphadiversity/Metadata.csv", row.names=1, header = T)
+head(design)
+# It is recommended to perform smoothing analysis using integer abundance data.
+spe1 <- read.csv("../../data/Alphadiversity/KOs.count.csv", row.names=1, header = T)
+spe1 <- read.csv("../../data/Alphadiversity/Species.count.csv", row.names=1, header = T)
+spe1[1:5,1:5]
+spe <- t(spe1[,rownames(design)]) %>% as.data.frame()
+spe <- spe[,colSums(spe)>0]
+
+# Observed species
+S.obs <- function(x = ""){
+  rowSums(x > 0) * 1
+}
+
+spe.S <- S.obs(spe)
+min.N <- min(rowSums(spe))  
+spe.int <- round(spe, 0)
+
+# Rarefaction
+rarefied <- rrarefy(spe.int, sample = min.N) 
+rowSums(rarefied)
+rarecurve(x = rarefied, step = 100, col = "blue", cex = 0.6, las = 1)
+abline(0, 1, col = 'red')             
+text(1500, 1500, "1:1", pos = 2, col = 'red')
+
+# rarefied abundance table use for a-diversity calculation
+write.csv(rarefied, file = "./output/Species.count_rarefied.csv")
+write.csv(rarefied, file = "./output/KOs.count_rarefied.csv")
+```
+
+
+# Calculation of taxonomic alpha-diversity using rarefied abundance data
+
+```{r}
+# Import data
+design <- read.csv("../../data/Alphadiversity/Metadata.csv",row.names=1) 
+spe_trans <- read.csv("./output/Species.count_rarefied.csv", header = T, row.names = 1)
+
+# Shannon
+Shannon <- diversity(spe_trans) 
+Shannon
+#write.csv(as.data.frame(Shannon), file="Shannon_rare_species.csv")
+
+# Within-group mean
+tapply(Shannon, design$Irrigation, mean)
+t.test(Shannon ~ Irrigation, data = design, var.equal = F)
+wilcox.test(Shannon ~ Irrigation, data = design)
+anova(lmer(Shannon ~ Irrigation + (1|State), data = design))
+
+
+# Simpson
+Inv_Simpson <- diversity(spe_trans, "inv")
+Inv_Simpson
+
+tapply(Inv_Simpson, design$Irrigation, mean)
+t.test(Inv_Simpson ~ Irrigation, data = design, var.equal = F)
+wilcox.test(Inv_Simpson ~ Irrigation, data = design)
+anova(lmer(Inv_Simpson ~ Irrigation + (1|State), data = design))
+
+
+# Richness
+S <- specnumber(spe_trans)
+S
+
+tapply(S, design$Irrigation, mean)
+t.test(S ~ Irrigation, data = design, var.equal = F) 
+wilcox.test(S ~ Irrigation, data = design)
+anova(lmer(S ~ Irrigation + (1|State), data = design))
+
+
+# Pielou_evenness
+Pielou_evenness <- Shannon/log(S)
+Pielou_evenness
+
+tapply(Pielou_evenness, design$Irrigation, mean) 
+t.test(Pielou_evenness ~ Irrigation, data = design, var.equal = F) 
+wilcox.test(Pielou_evenness ~ Irrigation, data = design)
+anova(lmer(Pielou_evenness ~ Irrigation + (1|State), data = design))
+
+
+# Simpson_evenness
+Simpson_evenness <- Inv_Simpson/S
+Simpson_evenness
+
+tapply(Simpson_evenness, design$Irrigation, mean) 
+t.test(Simpson_evenness ~ Irrigation, data = design)    
+wilcox.test(Simpson_evenness ~ Irrigation, data = design) 
+anova(lmer(Simpson_evenness ~ Irrigation + (1|State), data = design)) 
+
+
+# Export data
+report = cbind(Shannon, Inv_Simpson, S, Pielou_evenness, Simpson_evenness)
+head(report)
+write.csv(report, file = "output/Species_alpha_diversity_Rarefied.csv")
+```
+
+
+# Calculation of functional alpha-diversity using rarefied abundance data
+
+```{r}
+# Import data
+design <- read.csv("../../data/Alphadiversity/Metadata.csv",row.names=1) 
+spe_trans <- read.csv("output/KOs.count_rarefied.csv", header = T, row.names = 1)
+
+# Shannon
+Shannon <- diversity(spe_trans) 
+Shannon
+#write.csv(as.data.frame(Shannon), file="Shannon_rare_species.csv")
+
+# Within-group mean
+tapply(Shannon, design$Irrigation, mean)
+t.test(Shannon ~ Irrigation, data = design, var.equal = F)
+wilcox.test(Shannon ~ Irrigation, data = design)
+anova(lmer(Shannon ~ Irrigation + (1|State), data = design))
+
+
+# Simpson
+Inv_Simpson <- diversity(spe_trans, "inv")
+Inv_Simpson
+
+tapply(Inv_Simpson, design$Irrigation, mean)
+t.test(Inv_Simpson ~ Irrigation, data = design, var.equal = F)
+wilcox.test(Inv_Simpson ~ Irrigation, data = design)
+anova(lmer(Inv_Simpson ~ Irrigation + (1|State), data = design))
+
+
+# Richness
+S <- specnumber(spe_trans)
+S
+
+tapply(S, design$Irrigation, mean)
+t.test(S ~ Irrigation, data = design, var.equal = F) 
+wilcox.test(S ~ Irrigation, data = design)
+anova(lmer(S ~ Irrigation + (1|State), data = design))
+
+
+# Pielou_evenness
+Pielou_evenness <- Shannon/log(S)
+Pielou_evenness
+
+tapply(Pielou_evenness, design$Irrigation, mean) 
+t.test(Pielou_evenness ~ Irrigation, data = design, var.equal = F) 
+wilcox.test(Pielou_evenness ~ Irrigation, data = design)
+anova(lmer(Pielou_evenness ~ Irrigation + (1|State), data = design))
+
+
+# Simpson_evenness
+Simpson_evenness <- Inv_Simpson/S
+Simpson_evenness
+
+tapply(Simpson_evenness, design$Irrigation, mean) 
+t.test(Simpson_evenness ~ Irrigation, data = design)    
+wilcox.test(Simpson_evenness ~ Irrigation, data = design) 
+anova(lmer(Simpson_evenness ~ Irrigation + (1|State), data = design)) 
+
+
+# Export data
+report = cbind(Shannon, Inv_Simpson, S, Pielou_evenness, Simpson_evenness)
+head(report)
+write.csv(report, file = "output/KOs_alpha_diversity_Rarefied.csv")
+```
+
+
+
+
+# Violin plot of a-diversity
+
+## Load packages and functions
+
+```{r}
+library(ggplot2)
+library(ggpubr)
+library(lmerTest)
+library(lme4)
+```
+
+# Import taxonomic a-diversity dataset
+
+```{r}
+design <- read.csv("../../data/Alphadiversity/Metadata.csv", header = T)
+# Taxonomic a-diversity
+data1 <- read.csv("output/Species_alpha_diversity_Rarefied.csv", header = T, row.names = 1)
+data <- cbind(design, data1) # merge design and a-diversity
+```
+
+# Plot parameters
+
+```{r}
+colors <- c("irrigated"="#4169B2", "non-irrigated"="#BB2BA0")
+theme.plot <- theme(axis.title = element_text(colour = "black", size = 17),
+                    axis.text.x = element_text(colour= "black", size= 17, angle= 35, hjust = 1),
+                    axis.text.y = element_text(colour = "black", size = 17),
+                    legend.position = "NULL",
+                    panel.border = element_rect(color="black", size=1),
+                    panel.grid = element_blank())
+```
+
+
+```{r}
+########### Shannon ####################
+range(data$Shannon)
+theme_set(theme_bw())
+p1 <- ggplot(data, aes(x= Irrigation, y= Shannon, fill = Irrigation)) +
+  geom_violin(linewidth=0.5, size=0.2, alpha=0.7, color = "black") +
+  geom_boxplot(alpha= 1, width= 0.15, fill= "white") +
+  geom_jitter(size= 2, width = 0.07, alpha= 0.5) +
+  scale_fill_manual(values = colors) +
+  #scale_color_manual(values = colors) +
+  theme.plot + xlab(NULL) + ylab("Shannon") + 
+  scale_y_continuous(limits = c(3.9, 4.6), breaks =seq(3.9, 4.65, 0.2)) +
+  annotate("text", x = 1.5, y = 4.6, label = "P = 0.011", size = 6)
+
+p1
+ggsave("../../figures/Fig.S6a_Shannon_taxonomic.pdf", p1, width = 3.5, height = 4)
+
+anova(lmer(Shannon ~ Irrigation + (1 | State), data = data)) # F= 6.2, P=0.015**
+
+
+########### Observed species ####################
+range(data$S)
+theme_set(theme_bw())
+p2 <- ggplot(data, aes(x= Irrigation, y= S, fill= Irrigation)) +
+  geom_violin(linewidth= 0.5, size=0.2, alpha= 0.7, color = "black") +
+  geom_boxplot(alpha= 1, width= 0.15, fill= "white") +
+  geom_jitter(size= 2, width = 0.07, alpha= 0.5) +
+  scale_fill_manual(values = colors) +
+  theme.plot + xlab(NULL) + ylab("Richness") + 
+  scale_y_continuous(limits = c(6000, 8650), breaks = seq(6000, 8600, 500)) +
+  annotate("text", x = 1.5, y = 8630, label = "P = 0.431", size = 6)
+
+p2
+ggsave("../../figures/Fig.S6b_Richness_taxonomic.pdf", p2, width = 3.5, height = 4)
+
+anova(lmer(S ~ Irrigation + (1 | State), data = data)) # F= 0.63, P = 0.431
+
+
+########### Pielou_evenness ####################
+range(data$Pielou_evenness)
+theme_set(theme_bw())
+p3 <- ggplot(data, aes(x= Irrigation, y= Pielou_evenness, fill= Irrigation)) +
+  geom_violin(linewidth= 0.5, size=0.2, alpha=0.7, color = "black") +
+  geom_boxplot(alpha= 1, width= 0.15, fill= "white") +
+  geom_jitter(size= 2, width = 0.07, alpha= 0.5) +
+  scale_fill_manual(values = colors) +
+  theme.plot + xlab(NULL) + ylab("Pielou evenness") + 
+  scale_y_continuous(limits = c(0.445, 0.510), breaks = seq(0.445, 0.515, 0.02)) +
+  annotate("text", x = 1.5, y = 0.510, label = "P = 0.010", size = 6)
+
+p3
+ggsave("../../figures/Fig.S6c_Pielou_evenness_taxonomic.pdf", p3, width = 3.5, height = 4)
+
+anova(lmer(Pielou_evenness ~ Irrigation + (1 | State), data = data)) # F= 8.23, P = 0.008**
+
+```
+
+
+## α-diversity of functional genes
+
+```{r}
+design <- read.csv("../../data/Alphadiversity/Metadata.csv", header = T, row.names = 1)
+data2 <- read.csv("output/KOs_alpha_diversity_Rarefied.csv", header = T, row.names = 1)
+data <- cbind(design, data2)
+```
+
+
+```{r}
+########### Shannon ####################
+range(data$Shannon)
+theme_set(theme_bw())
+p5 <- ggplot(data, aes(x= Irrigation, y= Shannon, fill = Irrigation)) +
+  geom_violin(linewidth=0.5, size=0.2, alpha=0.7, color = "black") +
+  geom_boxplot(alpha= 1, width= 0.15, fill= "white") +
+  geom_jitter(size= 2, width = 0.07, alpha= 0.5) +
+  scale_fill_manual(values = colors) +
+  theme.plot + xlab(NULL) + ylab("Shannon") + 
+  scale_y_continuous(limits = c(7.49, 7.61), breaks =seq(7.49, 7.61, 0.03)) +
+  annotate("text", x = 1.5, y = 7.61, label = "P = 0.100", size = 6)
+
+p5
+ggsave("../../figures/Fig.S6d_Shannon_function.pdf", p5, width = 3.5, height = 4)
+
+anova(lmer(Shannon ~ Irrigation + (1 | State), data = data)) # F = 2.78, P=0.100
+
+
+########### Observed species ####################
+range(data$S)
+theme_set(theme_bw())
+p6 <- ggplot(data, aes(x= Irrigation, y= S, fill= Irrigation)) +
+  geom_violin(linewidth= 0.5, size=0.2, alpha= 0.7, color = "black") +
+  geom_boxplot(alpha= 1, width= 0.15, fill= "white") +
+  geom_jitter(size= 2, width = 0.07, alpha= 0.5) +
+  scale_fill_manual(values = colors) +
+  theme.plot + xlab(NULL) + ylab("Richness") + 
+  scale_y_continuous(limits = c(6770, 7800), breaks = seq(6770, 7800, 500)) +
+  annotate("text", x = 1.5, y = 7800, label = "P = 0.922", size = 6)
+
+p6
+ggsave("../../figures/Fig.S6e_Richness_function.pdf", p6, width = 3.5, height = 4)
+
+anova(lmer(S ~ Irrigation + (1 | State), data = data)) # F=0.01, P=0.922
+
+
+########### Pielou_evenness ####################
+range(data$Pielou_evenness)
+theme_set(theme_bw())
+p7 <- ggplot(data, aes(x= Irrigation, y= Pielou_evenness, fill= Irrigation)) +
+  geom_violin(linewidth= 0.5, size=0.2, alpha=0.7, color = "black") +
+  geom_boxplot(alpha= 1, width= 0.15, fill= "white") +
+  geom_jitter(size= 1.4, width = 0.07, alpha= 0.4) +
+  scale_fill_manual(values = colors) +
+  theme.plot + xlab(NULL) + ylab("Pielou evenness") + 
+  scale_y_continuous(limits = c(0.841, 0.863), breaks = seq(0.84, 0.862, 0.01)) +
+  annotate("text", x = 1.5, y = 0.863, label = "P = 0.192", size = 6)
+
+p7
+ggsave("../../figures/Fig.S6f_Pielou evenness_function.pdf", p7, width = 3.5, height = 4)
+
+anova(lmer(Pielou_evenness ~ Irrigation + (1 | State), data = data)) # F=1.74, P=0.192
+
+```
+

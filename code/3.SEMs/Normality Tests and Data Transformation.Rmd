@@ -1,0 +1,91 @@
+---
+title: "Normality tests and data transformation"
+author: "Jipeng Luo"
+date: "2026-12-08"
+output: pdf_document
+---
+
+# Cluster analysis to check variables with high collinearity
+
+# Load packages
+
+```{r}
+library(Hmisc)
+library(tidyr)
+library(moments)
+```
+
+# non-irrigated fields
+
+```{r}
+env_data1 <- read.csv("data/Soil_properties_unirrigated.csv", header = T, row.names = 1)
+colnames(env_data1)
+env_data2 <- env_data1 %>% as.matrix()   # as matrix
+str(env_data2)
+
+# Cluster analysis using the 'varclus' function
+cluster <- varclus(env_data2, similarity = "spearman", type="data.matrix", method="complete")
+plot(cluster)
+```
+
+
+# Shapiro-Wilk normality test: p > 0.05 indicates a normal distribution; p < 0.05 indicates a non-normal distribution; 
+# null hypothesis: the data follow a normal distribution.
+
+```{r}
+colnames(env_data2)
+env_data <- as.data.frame(env_data2)
+attach(env_data)
+shapiro.test(PerCMoisture)  #  p-value = 0.5075
+shapiro.test(SM.M10)        #  p-value = 0.003656    
+shapiro.test(Sand)          # p-value = 0.008073   
+shapiro.test(pH)            # p-value = 0.00279
+shapiro.test(OM)            # p-value = 0.001719
+shapiro.test(Zn)            # p-value = 1.002e-07
+shapiro.test(Cu)            # p-value = 4.964e-07
+shapiro.test(Fe)            # p-value = 1.412e-05
+shapiro.test(CalcNRelease_N_acre)    # p-value = 0.02069
+shapiro.test(TC)                     # p-value = 0.001871
+shapiro.test(Mg_PerC)                # p-value = 0.441
+shapiro.test(NDVI.2021)               # p-value = 1.472e-05
+
+shapiro.test(Mn)                # p-value = 0.009332
+shapiro.test(CEC)               # p-value = 1.093e-07
+shapiro.test(TN)                # p-value = 0.005043
+shapiro.test(Cum.precipitation)    # p-value = 0.6003
+shapiro.test(avg.max.temp)         # p-value = 0.0002397
+shapiro.test(P_Bray1)              # p-value = 7.378e-06
+
+
+
+# Check the distribution of a single variable
+var <- env_data$Sand
+hist(var, main = "Histogram of pH", xlab = "pH")
+qqnorm(var); qqline(var, col = "red")  # Q-Q 图
+
+# Calculating skewness and kurtosis
+# Skewness: A positive value indicates right-skewed distribution, and a negative value indicates left-skewed distribution.
+skewness(env_data, na.rm = TRUE)
+
+# Peak state: >3 indicates a spike; <3 indicates a flat line
+kurtosis(env_data, na.rm = TRUE)
+
+# Batch Check All Variables
+sapply(env_data, function(x) shapiro.test(x))
+sapply(env_data, function(x) skewness(x, na.rm = TRUE))
+sapply(env_data, function(x) kurtosis(x, na.rm = TRUE))
+
+# Right-skewed (normal skew): Commonly observed in nutrient concentrations (e.g., Mn, NO₃-) and moisture content (PerCMoisture), 
+# and is characterized by a long right tail.
+# Left-sided (negative deviation): Less common; may occur in pH or cation saturation, etc.
+# Double peak or not a single peak: may require grouping or special handling
+
+
+# Log transformation, right-skewed data (positively skewed), such as nutrient content (Mn, NO₃), organic matter (OM), and moisture content
+# Square Root Transformation: Moderately shifts data to the right; produces a milder effect than a logarithmic transformation; 
+# suitable for count data or nutrient concentrations (e.g., NO₃, NH₄).
+# Power Transformation: For right-skewed or left-skewed data, you must manually select the power (e.g., square, cube, reciprocal).
+# Log-normal transformation, extremely right-skewed data (such as soil heavy metal concentrations of Cu and Zn)
+```
+
+
